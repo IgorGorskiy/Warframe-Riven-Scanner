@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 
 import keyring
+from keyrings.alt.file import PlaintextKeyring
+
+keyring.set_keyring(PlaintextKeyring())
 import os
 cur_dir = os.path.dirname(os.path.abspath(__file__))
 
