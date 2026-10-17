@@ -12,11 +12,7 @@ os.environ["PYQTGRAPH_QT_LIB"] = "PySide6"
 import sys
 import time
 import json
-import sqlite3
-import requests
-import itertools
 #import winsound
-import random
 import pyautogui
 #import keyboard
 import traceback
@@ -34,8 +30,6 @@ from log_printer import LogPrinter, Log
 from auction_worker import AuctionWorker
 from optimal_requester import UrlParameters
 from riven_qml_bridge import value_to_color
-import pandas as pd
-import numpy as np
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget,

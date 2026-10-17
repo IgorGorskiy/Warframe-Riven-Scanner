@@ -1,12 +1,8 @@
 import os
 os.environ["PYQTGRAPH_QT_LIB"] = "PySide6"
 
-import sys
 import time
 import json
-import sqlite3
-import requests
-import itertools
 import random
 import traceback
 from collections import deque
