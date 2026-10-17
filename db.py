@@ -18,6 +18,11 @@ def are_values_close(arg1, arg2, max_difference_percentage):
         return True
     return False
 
+def _chunks(seq, size=500):
+    """Режет список на куски (лимит SQLite на число параметров в запросе - 999 в старых сборках)."""
+    for i in range(0, len(seq), size):
+        yield seq[i:i + size]
+
 class RivenDatabase:
     def __init__(self, path=None):
         if path is None:
@@ -455,15 +460,22 @@ class SuperDatabase(QThread):
         # статус hidden может означать как удаление, так и сокрытие ривена
         hidden = "hidden"
 
-    def __init__(self, path=None):
+    def __init__(self, rel_path=None):
         super().__init__()
         self.running = True
-        if path is None:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        if rel_path is None:
             path = os.path.join(base_dir, "super.db")
+        else:
+            path = os.path.join(base_dir, rel_path)
         self.status_to_id = {}
         self.id_to_status = {}
         self.conn = sqlite3.connect(path, check_same_thread=False)
+        # WAL + synchronous=NORMAL: commit больше не делает fsync на каждый вызов.
+        # При падении программы данные целы; при внезапном отключении питания
+        # можно потерять последние транзакции, но не повредить файл БД.
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
         self.cursor = self.conn.cursor()
         self._init_schema()
         self.get_status_ids()
@@ -602,6 +614,11 @@ class SuperDatabase(QThread):
             """)
 
             self.conn.execute("""
+            CREATE INDEX IF NOT EXISTS prev_riven_idx
+            ON prev_scanned_rivens (riven_id)
+            """)
+
+            self.conn.execute("""
                 CREATE TABLE IF NOT EXISTS statuses (
                 id INTEGER PRIMARY KEY,
                 status TEXT UNIQUE
@@ -628,7 +645,7 @@ class SuperDatabase(QThread):
         except Exception as e:
             print ("super db init failed", e)
     
-    def get_id_from_field(self, value, table, field = "name"):
+    def get_id_from_field(self, value, table, field = "name", commit=True):
         self.cursor.execute(f"""
                 SELECT id FROM {table} WHERE {field}=?
             """, (value,))
@@ -640,10 +657,28 @@ class SuperDatabase(QThread):
                 INSERT INTO {table} ({field}) VALUES (?)
             """, (value,))
             sql_id = self.cursor.lastrowid
-            self.conn.commit()
+            if commit:
+                self.conn.commit()
         else:
             sql_id = row[0]
         return sql_id
+
+    def _resolve_ids(self, cur, table, names, field="name"):
+        """Пакетно возвращает {имя: id} для справочной таблицы (UNIQUE name),
+        недостающие имена создаёт. Коммит не делает - это забота вызывающего.
+        Порядок создания = порядок первого появления имени (id получаются те же, что и раньше).
+        """
+        names = list(dict.fromkeys(names))
+        result = {}
+        for chunk in _chunks(names):
+            marks = ",".join("?" * len(chunk))
+            cur.execute(f"SELECT {field}, id FROM {table} WHERE {field} IN ({marks})", chunk)
+            result.update(cur.fetchall())
+        for name in names:
+            if name not in result:
+                cur.execute(f"INSERT INTO {table} ({field}) VALUES (?)", (name,))
+                result[name] = cur.lastrowid
+        return result
     
     def form_attributes_lists(self, item):
         """Возвращает список имён аттрибутов и список значений аттрибутов
@@ -683,17 +718,13 @@ class SuperDatabase(QThread):
     
     def get_latest_search_timestamp(self, hash_id):
         try:
-            # Получаем таймстампы
             self.cursor.execute("""
-                SELECT time
+                SELECT MAX(time)
                 FROM scan_timestamps
                 WHERE hash_id=?
-                ORDER BY time ASC
             """, (hash_id,))
-            rows = self.cursor.fetchall()
-            if len(rows) < 1:
-                return None
-            return rows[-1][0]
+            row = self.cursor.fetchone()
+            return row[0] if row else None
         except Exception as e:
             print ("get_latest_search_timestamp failed", e)
             return None
@@ -744,35 +775,127 @@ class SuperDatabase(QThread):
             json.dump(auctions, f)
 
     def process_rivens_from_requester(self, auctions, search_hash, timestamp):
+        """Обрабатывает пачку аукционов ОДНОЙ транзакцией с пакетными запросами.
+
+        Раньше на каждый аукцион приходилось ~5 commit (= fsync) и ~14 отдельных запросов.
+        Теперь: все чтения - пакетами по IN (...), все записи - executemany,
+        и один commit в конце. Результат в БД идентичен прежнему.
+        """
         start_time = time.time()
-        hash_id = self.get_id_from_field(search_hash, "scan_params", "hash")
-        old_ids = self.get_previous_rivens_ids(hash_id)
-        prev_timestamp = self.get_latest_search_timestamp(hash_id)
-        self.add_search_timestamp(timestamp, hash_id)
-        # cначала эубрабатываем все пришедшие аукционы, а уже затем смотрим, какие ауки пропали
-        new_ids = []
-        market_ids = []
-        dumped = False
-        for auction in auctions:
-            market_id = auction["id"]
-            if not market_id in market_ids:
-                market_ids.append(market_id)
-            else:
-                if not dumped:
+        cur = self.conn.cursor()
+        try:
+            # --- 0. дубли id внутри одной пачки (последнее вхождение побеждает) ---
+            unique = {}
+            dumped = False
+            for auction in auctions:
+                if auction["id"] in unique and not dumped:
                     self.dump_auctions(auctions)
-            r_id = self.insert_or_update_riven(auction, timestamp)
-            new_ids.append(r_id)
-            if len(new_ids) % 100 == 99:
-                time.sleep(0.02) # для переключения между потоками
-        # находим пропавшие ривены. обновляем статус, удаляем id из prev_scanned_rivens
-        for old_id in old_ids:
-            if not old_id in new_ids:
-                self.update_current_riven_status(old_id, self.Statuses.hidden, timestamp)
-                self.delete_riven_from_prev_scanned_rivens(old_id)
-        # находим новые ривены. Статус у них уже обновлён в insert_or_update_riven, только добавляем в prev_scanned_rivens
-        for new_id in new_ids:
-            if not new_id in old_ids:
-                self.add_riven_to_prev_scanned_rivens(hash_id, new_id)
+                    dumped = True
+                unique[auction["id"]] = auction
+
+            # --- 1. разбор в памяти ---
+            parsed = []
+            owner_statuses = []
+            weapon_names, owner_names, attr_names = [], [], []
+            for market_id, auction in unique.items():
+                item = auction["item"]
+                owner_item = auction["owner"]
+                price = auction["buyout_price"]
+                if price is None:
+                    price = 999999
+                att_names, att_values = self.form_attributes_lists(item)
+                weapon, owner = item["weapon_url_name"], owner_item["ingame_name"]
+                weapon_names.append(weapon)
+                owner_names.append(owner)
+                attr_names.extend(att_names)
+                owner_statuses.append(owner_item["status"])
+                parsed.append((market_id, weapon, owner, price, int(item["mod_rank"]),
+                               int(self.iso_to_timestamp(auction["created"])), att_names, att_values))
+
+            # --- 2. служебные данные скана + справочники ---
+            hash_id = self.get_id_from_field(search_hash, "scan_params", "hash", commit=False)
+            cur.execute("SELECT riven_id FROM prev_scanned_rivens WHERE hash_id=?", (hash_id,))
+            old_ids = [r for r, in cur.fetchall()]
+            cur.execute("INSERT INTO scan_timestamps (hash_id, time) VALUES (?, ?)", (hash_id, timestamp))
+
+            weapon_ids = self._resolve_ids(cur, "weapons", weapon_names)
+            owner_ids = self._resolve_ids(cur, "owners", owner_names)
+            attr_ids = self._resolve_ids(cur, "attributes", attr_names)
+
+            # --- 3. какие ривены уже есть в БД (один запрос на 500 штук) ---
+            existing = {}
+            for chunk in _chunks(list(unique)):
+                marks = ",".join("?" * len(chunk))
+                cur.execute(f"""
+                    SELECT riven_text_id, id, price FROM rivens
+                    WHERE riven_text_id IN ({marks}) ORDER BY id
+                """, chunk)
+                for text_id, riven_id, old_price in cur.fetchall():
+                    existing.setdefault(text_id, (riven_id, old_price))
+
+            # --- 4. вставка новых ривенов, поиск изменивших цену ---
+            riven_ids = []       # sql-id в порядке аукционов
+            price_updates = []   # (price, id)
+            reset_ids = []       # ривены, у которых изменилась цена -> история статусов стирается
+            lookup_ids = []      # прежние ривены без изменений -> нужен текущий статус
+            for market_id, weapon, owner, price, mod_rank, created, att_names, att_values in parsed:
+                row = existing.get(market_id)
+                if row is None:
+                    ids = [attr_ids[name] for name in att_names]
+                    cur.execute("""
+                        INSERT INTO rivens (riven_text_id, weapon_id, price, created, owner_id, mod_rank,
+                            pos_value1, pos_value2, pos_value3, neg_value,
+                            pos_name1, pos_name2, pos_name3, neg_name)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (market_id, weapon_ids[weapon], price, created, owner_ids[owner], mod_rank,
+                          att_values[0], att_values[1], att_values[2], att_values[3],
+                          ids[0], ids[1], ids[2], ids[3]))
+                    riven_id = cur.lastrowid
+                else:
+                    riven_id, old_price = row
+                    if price != old_price:
+                        price_updates.append((price, riven_id))
+                        reset_ids.append(riven_id)
+                    else:
+                        lookup_ids.append(riven_id)
+                riven_ids.append(riven_id)
+            if price_updates:
+                cur.executemany("UPDATE rivens SET price = ? WHERE id = ?", price_updates)
+                cur.executemany("DELETE FROM status_changes WHERE riven_id = ?", [(i,) for i in reset_ids])
+
+            # --- 5. пропавшие ривены ---
+            new_set = set(riven_ids)
+            old_set = set(old_ids)
+            gone_ids = [i for i in dict.fromkeys(old_ids) if i not in new_set]
+
+            # --- 6. статусы: читаем пакетом, считаем в памяти, пишем одним executemany ---
+            current = self._load_current_statuses(cur, lookup_ids + gone_ids)
+            status_rows = []
+            for riven_id, owner_status in zip(riven_ids, owner_statuses):
+                state = list(current.get(riven_id, (None, None)))
+                self._plan_status_change(self.Statuses.visible, state, riven_id, timestamp, status_rows)
+                self._plan_status_change(owner_status, state, riven_id, timestamp, status_rows)
+            for riven_id in gone_ids:
+                state = list(current.get(riven_id, (None, None)))
+                self._plan_status_change(self.Statuses.hidden, state, riven_id, timestamp, status_rows)
+            if status_rows:
+                cur.executemany(
+                    "INSERT INTO status_changes (riven_id, status_id, timestamp) VALUES (?, ?, ?)",
+                    status_rows)
+
+            # --- 7. prev_scanned_rivens: убираем пропавшие, добавляем новые ---
+            if gone_ids:
+                cur.executemany("DELETE FROM prev_scanned_rivens WHERE riven_id = ?", [(i,) for i in gone_ids])
+            to_add = [(hash_id, i) for i in riven_ids if i not in old_set]
+            if to_add:
+                cur.executemany("INSERT INTO prev_scanned_rivens (hash_id, riven_id) VALUES (?, ?)", to_add)
+
+            self.conn.commit()   # единственный commit на всю пачку
+        except Exception:
+            self.conn.rollback()
+            raise
+        finally:
+            cur.close()
         print(f"Время выполнения process_rivens_from_requester: {time.time() -  start_time} с.  для {len(auctions)} объектов")
 
     def iso_to_timestamp(self, iso_str):
@@ -780,14 +903,8 @@ class SuperDatabase(QThread):
         timestamp = dt.timestamp()
         return timestamp
     
-    def get_current_statuses(self, riven_id):
-        self.cursor.execute("""
-            SELECT status_id, timestamp
-            FROM status_changes
-            WHERE riven_id=?
-            ORDER BY timestamp ASC
-        """, (riven_id,))
-        rows = self.cursor.fetchall()
+    def _compute_current_statuses(self, rows):
+        """rows: [(status_id, timestamp)] по возрастанию timestamp -> (online_status, visibility_status)"""
         owner_statuses = [self.Statuses.ingame, self.Statuses.offline, self.Statuses.online]
         riven_statuses = [self.Statuses.hidden, self.Statuses.visible]
         owner_ts = 0
@@ -802,7 +919,51 @@ class SuperDatabase(QThread):
                 riven_ts = ts
                 visibility_status = self.id_to_status[status_id]
         return online_status, visibility_status
-    
+
+    def get_current_statuses(self, riven_id):
+        self.cursor.execute("""
+            SELECT status_id, timestamp
+            FROM status_changes
+            WHERE riven_id=?
+            ORDER BY timestamp ASC
+        """, (riven_id,))
+        return self._compute_current_statuses(self.cursor.fetchall())
+
+    def _load_current_statuses(self, cur, riven_ids):
+        """Текущие статусы пачки ривенов за один запрос на 500 id.
+        Возвращает {riven_id: (online_status, visibility_status)}; у ривенов без истории записи нет.
+        """
+        rows_by_riven = {}
+        for chunk in _chunks(list(riven_ids)):
+            marks = ",".join("?" * len(chunk))
+            cur.execute(f"""
+                SELECT riven_id, status_id, timestamp
+                FROM status_changes
+                WHERE riven_id IN ({marks})
+                ORDER BY riven_id, timestamp ASC, id ASC
+            """, chunk)
+            for riven_id, status_id, ts in cur.fetchall():
+                rows_by_riven.setdefault(riven_id, []).append((status_id, ts))
+        return {rid: self._compute_current_statuses(rows) for rid, rows in rows_by_riven.items()}
+
+    def _plan_status_change(self, status, state, riven_id, timestamp, out):
+        """Та же логика, что в update_current_riven_status, но без обращения к БД:
+        если статус изменился - добавляет строку в out (для последующего executemany).
+        state = [online_status, visibility_status] - текущее состояние, обновляется на месте.
+        """
+        owner_statuses = [self.Statuses.ingame, self.Statuses.offline, self.Statuses.online]
+        riven_statuses = [self.Statuses.hidden, self.Statuses.visible]
+        if (not status in owner_statuses) and (not status in riven_statuses):
+            print(f"incorrect status in update_current_riven_status: {status}")
+            return
+        if status == state[0] or status == state[1]:
+            return
+        out.append((riven_id, self.status_to_id[status], timestamp))
+        if status in owner_statuses:
+            state[0] = status
+        else:
+            state[1] = status
+
     def update_current_riven_status(self, riven_id, status, timestamp):
         owner_statuses = [self.Statuses.ingame, self.Statuses.offline, self.Statuses.online]
         riven_statuses = [self.Statuses.hidden, self.Statuses.visible]
