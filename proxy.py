@@ -54,6 +54,8 @@ class Proxy(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items() if k.lower() in FORWARD_REQ_HEADERS}
+        if self.path.endswith("/auth/signin"):
+            session.cookies.clear()
 
         try:
             r = session.request(
@@ -67,6 +69,8 @@ class Proxy(BaseHTTPRequestHandler):
         except requests.RequestException as e:
             self._send_error_json(502, f"{type(e).__name__}: {e}")
             return
+        has_auth = any(k.lower() == "authorization" for k in headers)
+        print(f"[proxy] {self.command} {self.path} -> {r.status_code} (auth: {'yes' if has_auth else 'NO'})")
 
         content = r.content
         self.send_response(r.status_code)
@@ -80,7 +84,7 @@ class Proxy(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _handle
 
     def log_message(self, fmt, *args):
-        print(f"[proxy] {self.command} {self.path}")
+        pass
 
 
 if __name__ == "__main__":
