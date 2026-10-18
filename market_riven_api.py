@@ -5,6 +5,7 @@ import json
 import requests
 from pathlib import Path
 from PySide6.QtWidgets import QScroller
+from api_base import ProxySession
 
 from PySide6.QtCore import Signal, QThread, QObject
 
@@ -22,6 +23,14 @@ cur_dir = os.path.dirname(os.path.abspath(__file__))
 BUMP_DELAY = 0.3
 MIN_INTERVAL_PER_ORDER = 60
 
+import requests
+from api_base import to_proxy
+items_text = requests.get(to_proxy("https://api.warframe.market/v2/items"))
+items = items_text.json()["data"]
+items_dict = {}
+for it in items:
+    items_dict[it["id"]] = it
+
 class MarketAPI:
     """API клиент для управления ордерами на warframe.market"""
 
@@ -34,7 +43,10 @@ class MarketAPI:
         self.nickname = username
 
     def login(self):
-        self.session = requests.Session()
+        import sys
+        print("LOGIN FROM:", __file__, file=sys.stderr)
+        #self.session = requests.Session()
+        self.session = ProxySession()
         r = self.session.post(
             "https://api.warframe.market/v1/auth/signin",
             json={
@@ -244,7 +256,8 @@ class BumperWorker(QThread):
 
                 oid = o["id"]
                 price = o["platinum"]
-                item = o.get("item", {}).get("slug", "unknown")
+                item_id = o.get("itemId", "unknown")
+                item = items_dict[item_id]["i18n"]["en"]["name"]
 
                 if self.mode == "decrease":
                     if price <= 15:

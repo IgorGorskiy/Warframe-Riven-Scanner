@@ -6,6 +6,7 @@ import time
 import requests
 #import winsound
 from log_printer import LogPrinter, Log
+from api_base import to_proxy
 
 HEADERS = {"accept": "application/json", "platform": "pc"}
 
@@ -41,7 +42,8 @@ class RateLimiter:
         start_time = time.perf_counter()
         self.cooldown = cooldown
         self.wait()
-        r = requests.get(url, headers=headers, timeout=timeout)
+        #r = requests.get(url, headers=headers, timeout=timeout)
+        r = requests.get(to_proxy(url), headers=headers, timeout=timeout)
         Log.log_write(f"[REQUESTER]: {url}")
         self.last_call = time.time()
         if r.status_code != 200:
