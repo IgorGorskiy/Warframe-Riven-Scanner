@@ -765,7 +765,7 @@ class MainWindow(QMainWindow):
                 settings_cur = json.load(f)
                 settings_cur["good_weapons"] = weapons
             with open(settings_path, "w") as f:
-                json.dump(settings_cur, f)
+                json.dump(settings_cur, f, indent=2)
         except Exception as e:
             QMessageBox.warning(self, "Ошибка ввода", f"Ошибка: не удалось сохранить оружия под ролл. Сохранение не произведено.")
             print(e)

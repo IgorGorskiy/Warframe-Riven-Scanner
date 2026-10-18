@@ -121,7 +121,7 @@ class QueueManager():
             settings = json.load(f)
         settings["schedule"] = stages
         with open(self.settings_path, "w") as f:
-            json.dump(settings, f)
+            json.dump(settings, f, indent=2)
 
     def load_fast_weapons_from_settings_file(self):
         with open(self.settings_path) as f:
@@ -140,7 +140,7 @@ class QueueManager():
             settings = json.load(f)
         settings["fast_weapons_list"] = weapons
         with open(self.settings_path, "w") as f:
-            json.dump(settings, f)
+            json.dump(settings, f, indent=2)
 
     def set_good_weapons(self, weapons:dict):
         self.set_const_queue(weapons, self.queues.good_weapons)
@@ -168,7 +168,7 @@ class QueueManager():
             params_dict.append(elem.to_dict())
         settings["url_params"] = params_dict
         with open(self.settings_path, "w") as f:
-            json.dump(settings, f)
+            json.dump(settings, f, indent=2)
 
     def fill_optimal_requester(self, opt_req:OptimalRequester, do_step = True):
         Log.log_write("fill_optimal_requester")
@@ -253,7 +253,7 @@ class AuctionWorker(QThread):
                 Log.log_write(f"cooldown for {mode} changed to {val} s")
                 settings_cur["cooldowns"] = mode_to_cooldown
             with open(settings_path, "w") as f:
-                json.dump(settings_cur, f)
+                json.dump(settings_cur, f, indent=2)
             f.close()
         except Exception as e:
             self.message_to_ui.emit("lineEdit", "НЕ УДАЛОСЬ СОХРАНИТЬ ВРЕМЯ ОЖИДАНИЯ")
