@@ -18,7 +18,8 @@ import urllib3.util.connection as urllib3_cn
 urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
 HOST, PORT = "127.0.0.1", 8765
-UPSTREAM = "https://api.warframe.market"
+#UPSTREAM = "https://api.warframe.market"
+UPSTREAM = "https://warframe.market"
 ALLOWED_PREFIXES = ("/v1/", "/v2/")
 TIMEOUT = 20
 
@@ -47,9 +48,9 @@ class Proxy(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _handle(self) -> None:
-        if not self.path.startswith(ALLOWED_PREFIXES):
-            self._send_error_json(403, "path not allowed")
-            return
+        #if not self.path.startswith(ALLOWED_PREFIXES):
+        #    self._send_error_json(403, "path not allowed")
+        #    return
 
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None

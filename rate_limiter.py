@@ -3,12 +3,13 @@
 # ---------------------------------------------------------------------------
 
 import time
-import requests
+#import requests
+from curl_cffi import requests
 #import winsound
 from log_printer import LogPrinter, Log
-from api_base import to_proxy
+from api_base import Proxy
 
-HEADERS = {"accept": "application/json", "platform": "pc"}
+HEADERS = {"User-Agent": "curl/8.5.0"}
 
 def play_sound():
     try:
@@ -20,7 +21,8 @@ def play_sound():
 class RateLimiter:
     """Ограничитель частоты запросов: выдерживает минимальный интервал между вызовами."""
 
-    def __init__(self, interval_sec: float) -> None:
+    def __init__(self, interval_sec: float, proxy = False) -> None:
+        self.proxy = proxy
         self.cooldown = interval_sec
         self.last_call: float = 0.0
         self.running = True
@@ -43,7 +45,11 @@ class RateLimiter:
         self.cooldown = cooldown
         self.wait()
         #r = requests.get(url, headers=headers, timeout=timeout)
-        r = requests.get(to_proxy(url), headers=headers, timeout=timeout)
+        headers["User-Agent"] = "curl/8.5.0"
+        if self.proxy:
+            r = requests.get(Proxy.to_proxy(url), headers=headers, timeout=timeout)
+        else:
+            r = requests.get(url, headers=headers, timeout=timeout)
         Log.log_write(f"[REQUESTER]: {url}")
         self.last_call = time.time()
         if r.status_code != 200:

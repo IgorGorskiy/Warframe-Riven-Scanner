@@ -62,7 +62,7 @@
          </size>
         </property>
         <property name="currentIndex">
-         <number>2</number>
+         <number>0</number>
         </property>
         <widget class="QWidget" name="tab">
          <property name="sizePolicy">
@@ -126,6 +126,30 @@
                 </property>
                </widget>
               </item>
+              <item>
+               <widget class="QPushButton" name="no_proxy_btn">
+                <property name="text">
+                 <string>Запустить без прокси (рекомендуется)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="proxy_btn">
+                <property name="text">
+                 <string>Запустить через прокси</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="proxy_input"/>
+              </item>
+              <item>
+               <widget class="QPushButton" name="connect_to_proxy_btn">
+                <property name="text">
+                 <string>Подключиться к прокси</string>
+                </property>
+               </widget>
+              </item>
              </layout>
             </item>
             <item>
@@ -135,7 +159,7 @@
               </property>
               <widget class="QWidget" name="tab_7">
                <attribute name="title">
-                <string>Tab 1</string>
+                <string>Анализ МРов под ролл</string>
                </attribute>
                <layout class="QVBoxLayout" name="verticalLayout_11">
                 <item>
@@ -191,157 +215,9 @@
               </widget>
               <widget class="QWidget" name="tab_8">
                <attribute name="title">
-                <string>Tab 2</string>
+                <string>ПОДО МНОЙ ПЕНИС БОЛЬШОЙ ОЧЕНЬ МЫ С ПАЦАНАМИ ЧЛЕНОСОСИМ</string>
                </attribute>
                <layout class="QVBoxLayout" name="verticalLayout_12"/>
-              </widget>
-             </widget>
-            </item>
-            <item>
-             <widget class="QScrollArea" name="scrollArea">
-              <property name="minimumSize">
-               <size>
-                <width>450</width>
-                <height>0</height>
-               </size>
-              </property>
-              <property name="widgetResizable">
-               <bool>true</bool>
-              </property>
-              <property name="alignment">
-               <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignTop</set>
-              </property>
-              <widget class="QWidget" name="scrollAreaWidgetContents">
-               <property name="geometry">
-                <rect>
-                 <x>0</x>
-                 <y>0</y>
-                 <width>446</width>
-                 <height>657</height>
-                </rect>
-               </property>
-               <layout class="QVBoxLayout" name="verticalLayout_2">
-                <item>
-                 <layout class="QVBoxLayout" name="rivenDataLayout">
-                  <item>
-                   <layout class="QHBoxLayout" name="scansAmountLayout">
-                    <item>
-                     <widget class="QLabel" name="label">
-                      <property name="text">
-                       <string>Секунд с обновления:</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QLCDNumber" name="seconds_from_update">
-                      <property name="maximumSize">
-                       <size>
-                        <width>64</width>
-                        <height>40</height>
-                       </size>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QLabel" name="label_2">
-                      <property name="minimumSize">
-                       <size>
-                        <width>0</width>
-                        <height>40</height>
-                       </size>
-                      </property>
-                      <property name="maximumSize">
-                       <size>
-                        <width>16777215</width>
-                        <height>40</height>
-                       </size>
-                      </property>
-                      <property name="text">
-                       <string>Количество обновлений:</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QLCDNumber" name="updatesLCD">
-                      <property name="minimumSize">
-                       <size>
-                        <width>64</width>
-                        <height>40</height>
-                       </size>
-                      </property>
-                      <property name="maximumSize">
-                       <size>
-                        <width>64</width>
-                        <height>40</height>
-                       </size>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <spacer name="horizontalSpacer">
-                      <property name="orientation">
-                       <enum>Qt::Orientation::Horizontal</enum>
-                      </property>
-                      <property name="sizeHint" stdset="0">
-                       <size>
-                        <width>40</width>
-                        <height>20</height>
-                       </size>
-                      </property>
-                     </spacer>
-                    </item>
-                   </layout>
-                  </item>
-                  <item>
-                   <layout class="QHBoxLayout" name="horizontalLayout_3">
-                    <item>
-                     <widget class="QComboBox" name="grollWeaponComboBoX"/>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="showGrollRivensForStats">
-                      <property name="text">
-                       <string>Показать ривены</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="buildGrollPlot">
-                      <property name="text">
-                       <string>Построить график groll</string>
-                      </property>
-                     </widget>
-                    </item>
-                   </layout>
-                  </item>
-                  <item>
-                   <layout class="QHBoxLayout" name="horizontalLayout_5">
-                    <item>
-                     <widget class="QComboBox" name="stat1"/>
-                    </item>
-                    <item>
-                     <widget class="QComboBox" name="stat2"/>
-                    </item>
-                    <item>
-                     <widget class="QComboBox" name="stat3"/>
-                    </item>
-                    <item>
-                     <widget class="QComboBox" name="stat4"/>
-                    </item>
-                   </layout>
-                  </item>
-                  <item>
-                   <widget class="QGraphicsView" name="grollPlot">
-                    <property name="minimumSize">
-                     <size>
-                      <width>300</width>
-                      <height>250</height>
-                     </size>
-                    </property>
-                   </widget>
-                  </item>
-                 </layout>
-                </item>
-               </layout>
               </widget>
              </widget>
             </item>
@@ -379,7 +255,7 @@
           <item>
            <widget class="QTabWidget" name="tabWidget_3">
             <property name="currentIndex">
-             <number>1</number>
+             <number>2</number>
             </property>
             <widget class="QWidget" name="tab_9">
              <attribute name="title">
@@ -424,8 +300,8 @@
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>751</width>
-                   <height>332</height>
+                   <width>159</width>
+                   <height>120</height>
                   </rect>
                  </property>
                  <attribute name="label">
@@ -449,8 +325,8 @@
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>751</width>
-                   <height>332</height>
+                   <width>98</width>
+                   <height>86</height>
                   </rect>
                  </property>
                  <attribute name="label">
@@ -536,135 +412,125 @@
             </widget>
             <widget class="QWidget" name="tab_10">
              <attribute name="title">
-              <string>Tab 2</string>
+              <string>Скан МРов под ролл</string>
              </attribute>
              <layout class="QVBoxLayout" name="verticalLayout_17">
               <item>
                <widget class="QGroupBox" name="groupBox_2">
                 <property name="title">
-                 <string>Общий список оружий и максимальных цен под ролл</string>
+                 <string>Я никогда не дрочил на гейскую порнуху</string>
                 </property>
+                <layout class="QVBoxLayout" name="verticalLayout_18">
+                 <item>
+                  <widget class="QLabel" name="label_6">
+                   <property name="text">
+                    <string>Общий список оружий и максимальных цен</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QTextEdit" name="podRollText"/>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="savePodRollBtn">
+                   <property name="text">
+                    <string>Сохранить общий список оружий и цен</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="label_7">
+                   <property name="text">
+                    <string>Список оружий, которые должны проверяться чаще (FAST_SEARCH):</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QTextEdit" name="DBweaponsText">
+                   <property name="maximumSize">
+                    <size>
+                     <width>16777215</width>
+                     <height>150</height>
+                    </size>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="saveBDweaponsBtn">
+                   <property name="text">
+                    <string>Сохранить список оружий, которые должны проверяться часто</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
                </widget>
               </item>
              </layout>
             </widget>
-           </widget>
-          </item>
-          <item>
-           <layout class="QVBoxLayout" name="verticalLayout_5">
-            <item>
-             <layout class="QHBoxLayout" name="horizontalLayout_8">
+            <widget class="QWidget" name="tab_11">
+             <attribute name="title">
+              <string>Настройки глубокого поиска</string>
+             </attribute>
+             <layout class="QVBoxLayout" name="verticalLayout_3">
               <item>
-               <layout class="QVBoxLayout" name="verticalLayout_3">
+               <widget class="QLabel" name="label_24">
+                <property name="maximumSize">
+                 <size>
+                  <width>16777215</width>
+                  <height>20</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>Здесь можно задать расписание оптимального реквестера и посмотреть текущую очередь</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="horizontalLayout_14">
                 <item>
-                 <widget class="QLabel" name="label_6">
-                  <property name="text">
-                   <string>Общий список оружий и максимальных цен</string>
-                  </property>
-                 </widget>
+                 <layout class="QVBoxLayout" name="verticalLayout_19">
+                  <item>
+                   <widget class="QLabel" name="label_22">
+                    <property name="text">
+                     <string>Задать расписание</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QTextEdit" name="opt_req_queue_edit"/>
+                  </item>
+                  <item>
+                   <widget class="QPushButton" name="save_opt_req_queue">
+                    <property name="text">
+                     <string>Сохранить расписание</string>
+                    </property>
+                   </widget>
+                  </item>
+                 </layout>
                 </item>
                 <item>
-                 <widget class="QTextEdit" name="podRollText"/>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="savePodRollBtn">
-                  <property name="text">
-                   <string>Сохранить общий список оружий и цен</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QLabel" name="label_7">
-                  <property name="text">
-                   <string>Список оружий, которые должны проверяться чаще (FAST_SEARCH):</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QTextEdit" name="DBweaponsText">
-                  <property name="maximumSize">
-                   <size>
-                    <width>16777215</width>
-                    <height>150</height>
-                   </size>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="saveBDweaponsBtn">
-                  <property name="text">
-                   <string>Сохранить список оружий, которые должны проверяться часто</string>
-                  </property>
-                 </widget>
+                 <layout class="QVBoxLayout" name="verticalLayout_20">
+                  <item>
+                   <widget class="QLabel" name="label_23">
+                    <property name="text">
+                     <string>Текущая очередь</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QTextEdit" name="opr_req_current_queue_text">
+                    <property name="readOnly">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                 </layout>
                 </item>
                </layout>
               </item>
              </layout>
-            </item>
-           </layout>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="tab_6">
-         <attribute name="title">
-          <string>Настройки глубокого поиска</string>
-         </attribute>
-         <layout class="QVBoxLayout" name="verticalLayout_9">
-          <item>
-           <widget class="QLabel" name="label_18">
-            <property name="maximumSize">
-             <size>
-              <width>16777215</width>
-              <height>20</height>
-             </size>
-            </property>
-            <property name="text">
-             <string>Здесь можно задать расписание оптимального реквестера и посмотреть текущую очередь</string>
-            </property>
+            </widget>
            </widget>
-          </item>
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_13">
-            <item>
-             <layout class="QVBoxLayout" name="verticalLayout_8">
-              <item>
-               <widget class="QLabel" name="label_20">
-                <property name="text">
-                 <string>Задать расписание</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QTextEdit" name="opt_req_queue_edit"/>
-              </item>
-              <item>
-               <widget class="QPushButton" name="save_opt_req_queue">
-                <property name="text">
-                 <string>Сохранить расписание</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </item>
-            <item>
-             <layout class="QVBoxLayout" name="verticalLayout_10">
-              <item>
-               <widget class="QLabel" name="label_19">
-                <property name="text">
-                 <string>Текущая очередь</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QTextEdit" name="opr_req_current_queue_text">
-                <property name="readOnly">
-                 <bool>true</bool>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </item>
-           </layout>
           </item>
          </layout>
         </widget>
@@ -877,7 +743,7 @@
      <x>0</x>
      <y>0</y>
      <width>1600</width>
-     <height>33</height>
+     <height>25</height>
     </rect>
    </property>
   </widget>

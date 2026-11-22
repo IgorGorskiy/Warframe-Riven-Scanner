@@ -9,6 +9,9 @@
 import os
 os.environ["PYQTGRAPH_QT_LIB"] = "PySide6"
 
+#import requests
+from curl_cffi import requests
+from api_base import Proxy
 import sys
 import time
 import json
@@ -335,12 +338,18 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
+        self.items_dict = {}
+        self.use_proxy = False
+        self.no_proxy_btn = QPushButton("Запустить программу без прокми(рекомендуется)")
+        self.proxy_btn = QPushButton("Запустить программу с прокси")
+        
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
+        self.ui.connect_to_proxy_btn.hide()
+        self.ui.proxy_input.hide()
         self.modes_to_cooldown = {}
 
         self.plot = PricePlot(self.ui.weaponPlot)
-        self.groll_plot = PricePlot(self.ui.grollPlot)
 
         self.alert_widgets: dict[str, RivenAlertWidget] = {}
         self.setWindowTitle("Warframe Riven Scanner + Analysis")
@@ -354,11 +363,6 @@ class MainWindow(QMainWindow):
         #self.grollDB = MongoDBManager()
         self.podRollText = QTextEdit()
         self.worker = AuctionWorker(self.db, self.pod_roll_db, self.super_db, CACHE_FILE)
-        self.worker.alert_found.connect(self.on_alert)
-        self.worker.newRivensCountUpdate.connect(self.on_new_rivens_updated)
-        self.worker.pod_roll_progress.connect(self.on_pod_roll_progress)
-        self.worker.groll_urls_progress.connect(self.on_groll_progress)
-        self.worker.message_to_ui.connect(self.on_message_to_display)
 
         self.analyser = RivenAnalyser(self.db, Analyser())
         #grollIDs = self.grollDB.get_all_ids()
@@ -388,8 +392,6 @@ class MainWindow(QMainWindow):
         self.root.changeVolume(0.1)
         self.ui.volumeSlider.setValue(10)
         #говно с клода закончилось
-
-        self.worker.start()
         #self.super_db.start()
 
         # ---------- Bumper UI ----------
@@ -490,6 +492,10 @@ class MainWindow(QMainWindow):
             self.bumper_group.setMaximumHeight(170)
         else:
             self.bumper_group.setMinimumHeight(500)
+        # пока не сделан выбор между наличием/отсутствием проксирования - не активируем кнопки
+        self.bump_btn.setEnabled(False)
+        self.decrease_btn.setEnabled(False)
+        self.repost_btn.setEnabled(False)
 
         # ---------- UI Layout ----------
         #root = QWidget()
@@ -605,7 +611,7 @@ class MainWindow(QMainWindow):
         if login == "fail":
             win.ui.accountDataStasusDisplay.setText("Нет сохранённых данных для входа. Введите и сохраните данные.")
             return
-        self.bumper_worker = BumperWorker(login, password, username, mode=mode)
+        self.bumper_worker = BumperWorker(login, password, username, self.items_dict, mode=mode, proxy=self.use_proxy)
         self.bumper_worker.log_signal.connect(self.bump_log.append)
         self.bumper_worker.finished.connect(self._on_bumper_finished)
         self.bumper_worker.testing_result.connect(self.on_bumper_testing_result)
@@ -699,20 +705,6 @@ class MainWindow(QMainWindow):
         times, prices = self.plot.insert_gaps(x, y)
 
         self.plot.set_data(times, prices)
-
-    def draw_groll_plot(self):
-        weapon = win.ui.grollWeaponComboBoX.currentText()
-        stats = [win.ui.stat1.currentText(), win.ui.stat2.currentText(), win.ui.stat3.currentText()]
-        stats.sort()
-        product = weapon
-        for stat in stats:
-            product += stat
-        product += win.ui.stat4.currentText()
-        data = self.db.get_price_history(product)
-        #x, y = self.groll_plot.filter_downward_outliers(data[0], data[1])
-        times, prices = self.groll_plot.insert_gaps(data[0], data[1])
-
-        self.groll_plot.set_data(times, prices)
 
     def build_plot_from_riven(self, auctiom):
         item = auctiom["item"]
@@ -839,34 +831,8 @@ class MainWindow(QMainWindow):
             print("НЕВЕРНЫЙ ВВОД ВРЕМЕНИ ОЖИДАНИЯ! ВВЕДИ ЧИСЛО!")
             win.ui.cooldownInput.setText(self.worker.mode_to_cooldown[win.ui.cooldownComboBox.currentText()])
 
-    def init_groll_ui(self):
-        for weapon in groll_raw_stats.keys():
-            win.ui.grollWeaponComboBoX.addItem(weapon)
-        self.update_groll_ui()
-
-    def update_groll_ui(self):
-        curWeapon = win.ui.grollWeaponComboBoX.currentText()
-        constStats = groll_raw_stats[curWeapon]["const"]
-        varStats = groll_raw_stats[curWeapon]["var"]
-        win.ui.stat1.clear()
-        win.ui.stat2.clear()
-        win.ui.stat3.clear()
-        win.ui.stat4.clear()
-        win.ui.stat1.addItem(constStats[0])
-        win.ui.stat2.addItem(constStats[1])
-        for varstat in varStats:
-            win.ui.stat3.addItem(varstat)
-        for neg in ALL_STATS:
-            win.ui.stat4.addItem(neg)
-
-    def show_sold_grolls(self):
-        return
-
     def on_pod_roll_progress(self, stage):
         return
-
-    def on_groll_progress(self, stage):
-        win.ui.grollProgress.setValue(stage)
 
     def on_mode_combobox_changed(self):
         win.ui.cooldownInput.setText(str(self.worker.mode_to_cooldown[win.ui.cooldownComboBox.currentText()]))
@@ -945,6 +911,49 @@ class MainWindow(QMainWindow):
             for p in url_params:
                 win.ui.opt_req_queue_edit.insertPlainText("\n" + p["weapon"])
 
+    def on_proxy_choice(self, use_proxy):
+        if use_proxy:
+            Proxy.set_address(self.ui.proxy_input.text())
+        self.use_proxy = use_proxy
+        self.worker.alert_found.connect(self.on_alert)
+        self.worker.newRivensCountUpdate.connect(self.on_new_rivens_updated)
+        self.worker.pod_roll_progress.connect(self.on_pod_roll_progress)
+        self.worker.message_to_ui.connect(self.on_message_to_display)
+        self.bump_btn.setEnabled(True)
+        self.decrease_btn.setEnabled(True)
+        self.repost_btn.setEnabled(True)
+        self.ui.connect_to_proxy_btn.hide()
+        self.ui.proxy_input.hide()
+        self.qml_widget.show()
+        if use_proxy:
+            items_text = requests.get(Proxy.to_proxy("https://api.warframe.market/v2/items"), headers={"User-Agent": "curl/8.5.0"})
+        else:
+            items_text = requests.get("https://api.warframe.market/v2/itemdds", headers={"User-Agent": "curl/8.5.0"})
+        items = items_text.json()["data"]
+        items_dict = {}
+        for it in items:
+            items_dict[it["id"]] = it
+        self.items_dict = items_dict
+        self.worker.proxy = use_proxy
+        self.worker.start()
+
+    def accept_proxy(self):
+        self.ui.no_proxy_btn.hide()
+        self.ui.proxy_btn.hide()
+        self.ui.connect_to_proxy_btn.show()
+        self.ui.proxy_input.show()
+        self.ui.proxy_input.setText("http://127.0.0.1:8765")
+        self.ui.connect_to_proxy_btn.pressed.connect(self.connect_to_proxy)
+
+    def decline_proxy(self):
+        self.ui.no_proxy_btn.hide()
+        self.ui.proxy_btn.hide()
+        self.on_proxy_choice(False)
+
+    def connect_to_proxy(self):
+        self.on_proxy_choice(True)
+
+
 def insertMSG():
     time.sleep(0.15)
     Log.log_write(f"trying to insert alt+v msg: {Glob.altvmsg}", logs = Log.altvLogs)
@@ -967,7 +976,6 @@ if __name__ == "__main__":
     win.ui.cooldownInput.setText(str(win.worker.mode_to_cooldown[win.ui.cooldownComboBox.currentText()]))
 
     win.ui.buildWeaponPlot.pressed.connect(win.draw_pod_roll_plot)
-    win.ui.buildGrollPlot.pressed.connect(win.draw_groll_plot)
     win.ui.pushButton.pressed.connect(Log.log_print)
     win.ui.pushButton.setText("Вывести логи")
 
@@ -993,29 +1001,27 @@ if __name__ == "__main__":
     weapons_to_box = Glob.settings["good_weapons"]
     for weapon in weapons_to_box:
         win.ui.weaponComboBox.addItem(weapon)
-    win.init_groll_ui()
     win.ui.savePodRollBtn.pressed.connect(win.save_pod_roll_weapons_to_json)
     win.ui.saveBDweaponsBtn.pressed.connect(win.save_db_weapons_to_json)
     win.ui.saveScheduleBtn.pressed.connect(win.save_schedule_to_json)
     win.ui.plotsCount.textEdited.connect(win.on_plotCOunt_edited)
     win.ui.cooldownInput.textEdited.connect(win.on_cooldown_edited)
     win.ui.saveCooldown.pressed.connect(win.save_cooldown)
-    win.ui.grollWeaponComboBoX.currentTextChanged.connect(win.update_groll_ui)
-    win.ui.showGrollRivensForStats.pressed.connect(win.show_sold_grolls)
     win.ui.radioButton.clicked.connect(win.on_turned_on_off)
     win.ui.cooldownComboBox.currentTextChanged.connect(win.on_mode_combobox_changed)
-    win.ui.grollProgress.setMaximum(len(Glob.groll_urls))
-    win.ui.podRollProgress.setMaximum(len(Glob.good_weapons))
     win.ui.volumeSlider.valueChanged.connect(win.on_volume_changed)
     win.ui.ensureAccountDataBtn.pressed.connect(win.run_bumper_test)
     win.ui.SaveMarketAccountData.pressed.connect(win.on_save_account_data)
     win.ui.save_opt_req_queue.pressed.connect(win.on_save_opt_req_queue)
     Log.log_printer.new_log.connect(win.on_new_log)
-    win.worker.requester.queue_updated.connect(win.on_opt_req_progress)
+    win.worker.queue_updated.connect(win.on_opt_req_progress)
     win.load_opt_req_queue_text_from_file()
 
     #claude
     win.ui.verticalLayout_6.replaceWidget(win.ui.listWidget, win.qml_widget)
+    win.qml_widget.hide()
+    win.ui.no_proxy_btn.pressed.connect(win.decline_proxy)
+    win.ui.proxy_btn.pressed.connect(win.accept_proxy)
     #win.ui.listWidget.deleteLater()
 
     # Добавляем панель бампера в UI

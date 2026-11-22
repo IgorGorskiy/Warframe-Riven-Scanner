@@ -6,6 +6,9 @@ import requests
 from pathlib import Path
 from PySide6.QtWidgets import QScroller
 from api_base import ProxySession
+from api_base import Proxy
+#import requests
+from curl_cffi import requests
 
 from PySide6.QtCore import Signal, QThread, QObject
 
@@ -23,18 +26,11 @@ cur_dir = os.path.dirname(os.path.abspath(__file__))
 BUMP_DELAY = 0.3
 MIN_INTERVAL_PER_ORDER = 60
 
-import requests
-from api_base import to_proxy
-items_text = requests.get(to_proxy("https://api.warframe.market/v2/items"))
-items = items_text.json()["data"]
-items_dict = {}
-for it in items:
-    items_dict[it["id"]] = it
-
 class MarketAPI:
     """API клиент для управления ордерами на warframe.market"""
 
-    def __init__(self, login, password, username):
+    def __init__(self, login, password, username, proxy = False):
+        self.use_proxy = proxy
         self.login_str = login
         self.password =  password
         self.token = None
@@ -46,7 +42,11 @@ class MarketAPI:
         import sys
         print("LOGIN FROM:", __file__, file=sys.stderr)
         #self.session = requests.Session()
-        self.session = ProxySession()
+        if self.use_proxy:
+            self.session = ProxySession()
+        else:
+            #self.session = requests.Session()
+            self.session = requests.Session(impersonate="chrome")
         r = self.session.post(
             "https://api.warframe.market/v1/auth/signin",
             json={
@@ -187,13 +187,15 @@ class BumperWorker(QThread):
     finished = Signal()
     testing_result = Signal(str)
 
-    def __init__(self, login, password, username, mode="bump"):
+    def __init__(self, login, password, username, items_dict, mode="bump", proxy = False):
+        self.use_proxy = proxy
         self.login = login
         self.password = password
         self.username = username
         super().__init__()
         self.mode = mode  # "bump" или "decrease"
         self.running = True
+        self.items_dict = items_dict
 
     def update_single_auction(self, a, errors, bumped):
         if not self.running:
@@ -228,7 +230,7 @@ class BumperWorker(QThread):
 
     def run(self):
         self.log_signal.emit("🔐 Авторизация...")
-        self.api = MarketAPI(self.login, self.password, self.username)
+        self.api = MarketAPI(self.login, self.password, self.username, self.use_proxy)
         ok, msg = self.api.login()
         if not ok:
             self.log_signal.emit(f"❌ {msg}")
@@ -257,7 +259,7 @@ class BumperWorker(QThread):
                 oid = o["id"]
                 price = o["platinum"]
                 item_id = o.get("itemId", "unknown")
-                item = items_dict[item_id]["i18n"]["en"]["name"]
+                item = self.items_dict[item_id]["i18n"]["en"]["name"]
 
                 if self.mode == "decrease":
                     if price <= 15:
