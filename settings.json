@@ -34,10 +34,15 @@
     "optimal_search"
   ],
   "cooldowns": {
-    "main_page_auctions": 4.0,
+    "main_page_auctions": 3.0,
     "fast_check": 7.0,
     "optimal_search": 8.0,
-    "simple_history": 7.0
+    "simple_history": 7.0,
+    "BASE_API": 3.0,
+    "SYNC": 3.0,
+    "FAST_SEARCH": 5.5,
+    "WEAPON_FOR_DB_SEARCH": 5.5,
+    "GROLL": 5.5
   },
   "url_params": [
     {
