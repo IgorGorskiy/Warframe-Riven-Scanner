@@ -26,8 +26,6 @@ from PySide6.QtCore import Signal, QThread, QObject
 
 from pathlib import Path
 
-from rate_limiter import RateLimiter
-
 HEADERS = {"accept": "application/json", "platform": "pc"}
 HEADERS2 = {"accept": "application/json", "platform": "pc", "Language": "ru"}
 API_AUCTIONS = "https://api.warframe.market/v1/auctions"
@@ -68,7 +66,6 @@ class QueueManager():
         self.schedule_refresh()
         self.load_fast_weapons_from_settings_file()
         self.load_url_params_from_settings_file()
-        self.fill_optimal_requester(opt_req, do_step=False)
         # с url params вышла накладка - OptimalRequester уже имеет свою очередь.
         # нужно подхватывать сигнал истощения очереди из OptimalRequester и заполнять его очередь из const_queue
         
@@ -225,6 +222,7 @@ class AuctionWorker(QThread):
     pod_roll_progress = Signal(int)
     message_to_ui = Signal(str, str)
     rivens_for_superDB = Signal(list, "long long", float)
+    queue_updated = Signal(object, list, list)
 
     def set_good_weapons(self, good_weapons):
         self.good_weapons = good_weapons
@@ -401,26 +399,19 @@ class AuctionWorker(QThread):
             prices.append(-1)
         self.pod_roll_db.insert_prices(weapon, prices[0], prices[1], prices[2], int(time.time()))
 
-    def __init__(self, db: RivenDatabase, pod_roll_db:PodRollDB, super_db:SuperDatabase, cache_path:str):
+    def on_requester_updated(self, params, queue, processed_params):
+        self.queue_updated.emit(params, queue, processed_params)
+
+    def __init__(self, db: RivenDatabase, pod_roll_db:PodRollDB, super_db:SuperDatabase, cache_path:str, proxy = False):
         super().__init__()
-        self.market_limiter = RateLimiter(2)  # 2 запрос / сек
-        r = self.market_limiter.get_response("https://api.warframe.market/v2/riven/weapons", 2, HEADERS2, 10)
-        weapons = r.json()["data"]
-        self.weapon_rivens = {}
-        for w in weapons:
-            self.weapon_rivens[w["slug"]] = w
+        self.cache_path = cache_path
+        self.proxy = proxy
         self.price_queue = deque()
         self.super_db = super_db
         self.rivens_for_superDB.connect(self.super_db.process_rivens_from_requester)
         self.db = db
         self.pod_roll_db = pod_roll_db
         self.grolls_to_dismiss = self.db.get_dismiss_list()
-        self.rate_limiter = RateLimiter(3)
-        self.requester = OptimalRequester(self.rate_limiter)
-        self.requester.load_cache_from_file(cache_path)
-        self.requester.auctions_ready.connect(self.process_optimal_requester_auctions)
-        self.queue_manager = QueueManager(settings_path, self.requester)
-        self.schedule_manager = OptimalSchedule(self.queue_manager)
         self.good_weapons = {}
         self.mode_to_cooldown = {}
         self.turned_off = False
@@ -430,19 +421,31 @@ class AuctionWorker(QThread):
         self.processed_fast_auctions_ids = set()
         self.processed_auctions_from_requester = set()
 
-        self.load_data_from_settings_file(settings_path)
         self.running = True
 
+    def run(self):
+        self.rate_limiter = RateLimiter(3, self.proxy)
+        self.requester = OptimalRequester(self.rate_limiter)
+        self.requester.queue_updated.connect(self.on_requester_updated)
+        self.requester.load_cache_from_file(self.cache_path)
+        self.requester.auctions_ready.connect(self.process_optimal_requester_auctions)
+        self.queue_manager = QueueManager(settings_path, self.requester)
+        self.schedule_manager = OptimalSchedule(self.queue_manager)
+        self.queue_manager.fill_optimal_requester(self.requester, do_step=False)
+        self.load_data_from_settings_file(settings_path)
         def on_ready(params, auctions, t_start, t_end):
             Log.log_write(
                 f"\n=== ГОТОВО: {params} — {len(auctions)} аукционов "
                 f"за {t_end - t_start:.1f} с ==="
             )
             # После каждого успешного результата сохраняем кэш
-            self.requester.save_cache_to_file(cache_path)
+            self.requester.save_cache_to_file(self.cache_path)
         self.requester.auctions_ready.connect(on_ready)
-
-    def run(self):
+        r = self.rate_limiter.get_response("https://api.warframe.market/v2/riven/weapons", 2, HEADERS2, 10)
+        weapons = r.json()["data"]
+        self.weapon_rivens = {}
+        for w in weapons:
+            self.weapon_rivens[w["slug"]] = w
         while self.running and (not self.isInterruptionRequested()):
             start_time = time.perf_counter()
             if self.turned_off:
