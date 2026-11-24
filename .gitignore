@@ -15,3 +15,5 @@ super.db
 riven_cache.json
 bumper_config.json
 settings.json
+super.db-shm
+super.db-wal
