@@ -928,7 +928,7 @@ class MainWindow(QMainWindow):
         if use_proxy:
             items_text = requests.get(Proxy.to_proxy("https://api.warframe.market/v2/items"), headers={"User-Agent": "curl/8.5.0"})
         else:
-            items_text = requests.get("https://api.warframe.market/v2/itemdds", headers={"User-Agent": "curl/8.5.0"})
+            items_text = requests.get("https://api.warframe.market/v2/items", headers={"User-Agent": "curl/8.5.0"})
         items = items_text.json()["data"]
         items_dict = {}
         for it in items:
