@@ -250,7 +250,7 @@ class OptimalRequester(QObject):
     INITIAL_MAX_REROLLS: int = 0
     MAX_AUCTIONS: int = 100
     DENOMINATOR: int = 2          # делитель шага при переполнении
-    SAFETY_MULTIPLIER: float = 1.1
+    SAFETY_MULTIPLIER: float = 0.9
 
     def __init__(self, rate_limiter = RateLimiter(3), parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -807,7 +807,10 @@ class OptimalRequester(QObject):
                         f"url = {url}"
                     )
         # --- Продвижение курсора (cold_start) --------------------------------
-        self._current_rerolls += self._next_rerolls_step + 1
+        min_rerolls = self._current_rerolls
+        max_rerolls = self._current_rerolls + self._next_rerolls_step
+        if not self.rank_division.currently_dividing:
+            self._current_rerolls += self._next_rerolls_step + 1
 
         auctions_amount = len(auctions)
 
@@ -822,10 +825,15 @@ class OptimalRequester(QObject):
         )
 
         # --- Пересчёт шага для следующего батча -----------------------------
-        effective_amount = max(1, auctions_amount)
-        potential = float(self.MAX_AUCTIONS) / float(effective_amount)
-        next_step_float = self._next_rerolls_step * potential * self.SAFETY_MULTIPLIER
-        self._next_rerolls_step = max(1, int(next_step_float))
+        if not self.rank_division.currently_dividing:
+            auc_count = 0
+            for auc in self._auctions:
+                if (auc["item"]["re_rolls"] >= min_rerolls) and (auc["item"]["re_rolls"] <= max_rerolls):
+                    auc_count = auc_count + 1
+            effective_amount = max(1, auc_count)
+            potential = float(self.MAX_AUCTIONS) / float(effective_amount)
+            next_step_float = self._next_rerolls_step * potential * self.SAFETY_MULTIPLIER
+            self._next_rerolls_step = max(1, int(next_step_float))
 
         # Предпоследний батч в cold_start: если следующий шаг выходит за MAX_REROLLS
         if (
