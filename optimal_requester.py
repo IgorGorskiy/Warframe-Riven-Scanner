@@ -37,41 +37,32 @@ MAX_REROLLS = 14999                       # максимальный номер 
 class RankDivision:
     def __init__(self):
         self.currently_dividing = False
-        self.steps = -1 # количество шагов (отрезков), на которые делится промежуток
-        self.stage = -1
+        self.step_size = -1 # количество шагов (отрезков), на которые делится промежуток
         self.min = 7
         self.max = 16
-        self.points = []
-        self.starting_re_rolls = []
         self.dict = {}
 
-    def start(self, steps, re_rolls):
-        self.starting_re_rolls.append(re_rolls)
-        self.points = []
-        self.points.append(self.min)
-        self.steps = steps
-        self.stage = 0
+    def start(self, step_size):
+        self.step_size = step_size
+        self.left = self.min
+        self.left_fallback = self.left
         self.currently_dividing = True
-        step = int((self.max - self.min) / self.steps)
-        if self.steps == 2:
-            self.points.append()
-        for i in range(0, self.steps - 1):
-            last = self.points[-1]
-            self.points.append(last + step)
-        self.points.append(self.max)
-        Log.log_write(f"Старт разделения по рангам (отрезков - {steps}): {self.points}")
-        print(f"Старт разделения по рангам (отрезков - {steps}): {self.points}; мин реролл - {re_rolls}")
+        Log.log_write(f"Старт разделения по рангам (step_size - {step_size}")
 
     def progress(self):
-        if self.stage < self.steps and self.steps == len(self.points) - 1:
-            if self.stage == self.steps - 1:
-                self.currently_dividing = False
-            st = self.stage
-            points_cur = self.points[st], self.points[st + 1]
-            self.stage += 1
-            return [points_cur]
-        else:
-            return None
+        right = self.left + self.step_size - 1
+        if right >= self.max:
+            right = self.max
+            self.currently_dividing = False
+        points_cur = [self.left, right]
+        self.left_fallback = self.left
+        self.left = right + 1
+        return points_cur
+
+    def change_step(self, step_size):
+        self.left = self.left_fallback
+        self.step_size = step_size
+
 
 # ---------------------------------------------------------------------------
 # UrlParameters
@@ -256,8 +247,8 @@ class OptimalRequester(QObject):
     queue_updated = Signal(object, list, list)
 
     # Настройки алгоритма (можно переопределить снаружи)
-    INITIAL_MAX_REROLLS: int = 10
-    MAX_AUCTIONS: int = 500
+    INITIAL_MAX_REROLLS: int = 0
+    MAX_AUCTIONS: int = 100
     DENOMINATOR: int = 2          # делитель шага при переполнении
     SAFETY_MULTIPLIER: float = 1.1
 
@@ -488,6 +479,7 @@ class OptimalRequester(QObject):
 
         # Проверяем персистентный кэш для этих параметров
         self._step_cache.clear()
+        self.rank_division.start(2)
         if params in self._cache_dict:
             self._create_points_from_cache(self._cache_dict[params])
 
@@ -514,18 +506,18 @@ class OptimalRequester(QObject):
         (старые данные о распределении рероллов менее точны)."""
         td = (time.time() - ts) / 3600  # в часах
         if td < 3:
-            return 5
+            return 2
         if td < 10:
-            return 15
+            return 5
         if td < 20:
-            return 25
+            return 10
         if td < 40:
-            return 50
+            return 15
         if td < 80:
-            return 100
+            return 20
         if td < 160:
-            return 200
-        return 250
+            return 25
+        return 40
 
     def _save_rerolls_to_cache(self) -> None:
         """Сохранить отсортированный список рероллов из текущего прохода
@@ -566,16 +558,23 @@ class OptimalRequester(QObject):
         if not re_rolls_list:
             return
 
-        re_rolls_points: list[int] = [-1]
-        current_elem = re_rolls_list[0]
-        prev_elem = -1
+        zeros = re_rolls_list.count(0)
+        steps = int(zeros / 80) + 1
+        step_size = int(10/steps)
+        self.rank_division.start(step_size)
+
+        re_rolls_points: list[int] = [-1, 0]
+        current_elem = 1
+        prev_elem = 0
         elem_count = 0
         leftover = 0
 
         for elem in re_rolls_list:
+            if elem == 0:
+                continue
             elem_count += 1
             leftover += 1
-            if elem_count > 410 - tolerance:
+            if elem_count > 85 - tolerance:
                 if prev_elem <= re_rolls_points[-1]:
                     prev_elem = prev_elem + 1
                     current_elem = current_elem + 1
@@ -587,9 +586,6 @@ class OptimalRequester(QObject):
                 current_elem = elem
                 leftover = 0
 
-        zeros = re_rolls_list.count(0)
-        if zeros > 300:
-            print(f"ПРЕДУПРЕЖДЕНИЕ! Много нулей в кэше: 0: {zeros}, 1: {re_rolls_list.count(1)}")
         self._step_cache["timestamp"] = time.time()
         self._step_cache["rerolls_points"] = re_rolls_points
         Log.log_write(
@@ -718,7 +714,7 @@ class OptimalRequester(QObject):
         auctions: list[dict] = payload["auctions"]
 
         # --- Проверка переполнения ------------------------------------------
-        if len(auctions) >= self.MAX_AUCTIONS - 30:
+        if len(auctions) >= self.MAX_AUCTIONS - 20:
             if self._mode == "from_cache":
                 print(
                     f"[OptimalRequester] ПРЕДУПРЕЖДЕНИЕ: переполнение в режиме кэша "
@@ -733,14 +729,14 @@ class OptimalRequester(QObject):
                     return False
                 if not self.rank_division.currently_dividing:
                     print(f"Пытаемся использовать ранги мастерства")
-                    self.rank_division.start(2, self._url_constructor.parameters.rerolls_min)
+                    self.rank_division.start(5)
                     self._need_retry = True
                     return False
                 else:
-                    if self.rank_division.steps > 4:
+                    if self.rank_division.step_size < 2:
                         print("ДАЖЕ РАНГИ ЗДЕСЬ БЕССИЛЬНЫ")
                     else:
-                        self.rank_division.start(4, self._url_constructor.parameters.rerolls_min)
+                        self.rank_division.change_step(2)
                         self._need_retry = True
                         return False
                 print(f"ПОПЫТКА ОТРЕДАКТИРОВАТЬ ТОЧКИ ПРОВАЛЕНА")
@@ -766,7 +762,7 @@ class OptimalRequester(QObject):
                 )
                 if not self.rank_division.currently_dividing:
                     print(f"Пытаемся использовать ранги мастерства")
-                    self.rank_division.start(2, self._url_constructor.parameters.rerolls_min)
+                    self.rank_division.start(2)
                     self._need_retry = True
                     return False
                 self._error = True
