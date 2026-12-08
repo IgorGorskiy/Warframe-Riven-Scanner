@@ -118,86 +118,8 @@ API_SEARCH3 = "&sort_by=price_asc"
 HEADERS = {"accept": "application/json", "platform": "pc"}
 DB_PATH = "rivens.db"
 CACHE_FILE = "/home/igor/Projects/warframe_projects/Warframe-Riven-Scanner/riven_cache.json"
-
-GOOD_STATS = [
-    "critical_chance",
-    "critical_damage",
-    "multishot",
-]
-
-GOOD_STATS_MELEES1 = [
-    "critical_chance",
-    "critical_damage",
-    "base_damage_/_melee_damage",
-]
-
-GOOD_STATS_MELEES2 = [
-    "fire_rate_/_attack_speed",
-    "critical_damage",
-    "range",
-]
-
-GOOD_NEGATIVES = {
-    "projectile_speed",
-    "zoom",
-    "ammo_maximum"
-}
-
-GOOD_NEGATIVES_MELEES = {
-    "finisher_damage",
-    "critical_chance_on_slide_attack",
-    "channeling_efficiency"
-}
     
 ACTIVATE_KEY = "alt+v"
-ALL_STATS = ["magazine_capacity",
-    "status_duration",
-    "critical_damage",
-    "ammo_maximum",
-    "multishot",
-    "recoil",
-    "zoom",
-    "punch_through",
-    "puncture_damage",
-    "slash_damage",
-    "fire_rate_/_attack_speed",
-    "reload_speed",
-    "projectile_speed",
-    "impact_damage",
-    "base_damage_/_melee_damage",
-    "damage_vs_grineer",
-    "damage_vs_infested",
-    "damage_vs_corpus",
-    "heat_damage",
-    "toxin_damage",
-    "cold_damage",
-    "electric_damage",
-    "critical_chance",
-    "status_chance",
-    "range",
-    "combo_duration",
-    "channeling_damage",
-    "finisher_damage",
-    "critical_chance_on_slide_attack",
-    "chance_to_gain_extra_combo_count",
-    "channeling_efficiency",
-    "any"]
-
-def build_URL(pos_attributes, weapon, negative = "any"):
-        URL = API_SEARCH
-
-        stats_processed = 0
-        while stats_processed < len(pos_attributes):
-            URL = URL + pos_attributes[stats_processed]
-            stats_processed = stats_processed + 1
-            if stats_processed < len(pos_attributes):
-                URL = URL + ','
-        if negative == "any":
-            URL = URL + "&negative_stats=has"
-        else:
-            URL = URL + "&negative_stats=" + negative
-        URL = URL + "&sort_by=price_asc&weapon_url_name=" + weapon
-        return URL
 
 def update_blacklist(owner_str):
     blacklist = {}
@@ -215,25 +137,6 @@ def get_blacklist():
     with open(blacklist_path, "r") as f:
         blacklist = json.load(f)
         return blacklist
-        
-
-def build_groll_urls(raw_stats):
-    urls = []
-    weapons = raw_stats.keys()
-    #weapons = ["torid"]
-    for weapon in weapons:
-        stats_for_weapon = raw_stats[weapon]
-        var_stats = stats_for_weapon["var"]
-        const_stats:list = stats_for_weapon["const"]
-        for var_stat in var_stats:
-             pos_stats = const_stats.copy()
-             pos_stats.append(var_stat)
-             url = build_URL(pos_stats, weapon)
-             urls.append(url)
-    print (f"amount of groll urls: {len(urls)}")
-    return urls
-
-groll_urls_g = build_groll_urls(groll_raw_stats)
 
 class Glob:
     altvmsg = f"none"
@@ -242,7 +145,6 @@ class Glob:
     fast_weapons_list = settings["fast_weapons_list"]
     schedule = settings["schedule"]
     mode_to_cooldown = settings.get("cooldowns", {})
-    groll_urls = groll_urls_g
 
 # =========================
 # UTILS
@@ -254,81 +156,6 @@ def play_sound():
         #winsound.Beep(600, 300)
     except Exception:
         pass
-
-# =========================
-# WORKER THREAD
-# =========================
-
-class RivenAnalyser:
-    def __init__(self, db: RivenDatabase, analyser:Analyser):
-        super().__init__()
-        self.db = db
-        self.analyser = analyser
-
-    def strepsils(self):
-        result = {}
-        weapons = groll_raw_stats.keys()
-        for weapon in weapons:
-            result4 = {}
-            stats_for_weapon = groll_raw_stats[weapon]
-            var_stats = stats_for_weapon["var"]
-            const_stats:list = stats_for_weapon["const"]
-            neg_stats = stats_for_weapon["neg"]
-            for var_stat in var_stats:
-                result2 = {}
-                pos_stats = const_stats.copy()
-                pos_stats.append(var_stat)
-                pos_stats.sort()
-                for neg_stat in neg_stats:
-                    all_stats = pos_stats.copy()
-                    all_stats.append(neg_stat)
-                    product = weapon
-                    for st in all_stats:
-                        product += st
-                    plot = self.db.get_price_history(product)
-                    prices = plot[1]
-                    result31 = self.analyser.calculate_q(prices, 0.10)
-                    result32 = self.analyser.calculate_q(prices, 0.50)
-                    result33 = self.analyser.calculate_q(prices, 0.90)
-                    #result2[neg_stat] = [result31, result32, result33]
-                    result2[neg_stat] = result31
-                result4[var_stat] = result2
-            result[weapon] = result4
-        return result
-    
-    def get_quantiles(self, product:str, q1, q2, q3):
-        plot = self.db.get_price_history(product)
-        prices = plot[1]
-        result31 = self.analyser.calculate_q(prices, q1)
-        result32 = self.analyser.calculate_q(prices, q2)
-        result33 = self.analyser.calculate_q(prices, q3)
-        return [result31, result32, result33]
-
-# =========================
-# UI: Histogram Widget
-# =========================
-class ExternalGV(QWidget):
-    def __init__(self, GV:QGraphicsView):
-        super().__init__()
-        layout = QVBoxLayout(GV)
-        self.figure = Figure(figsize=(5, 3))
-        self.canvas = FigureCanvasQTAgg(self.figure)
-        layout.addWidget(self.canvas)
-
-    def plot(self, x, Ymat, numPlots = 3):
-        self.figure.clear()
-        ax = self.figure.add_subplot(111)
-        i = 0
-        colors = ["red", "green", "blue"]
-        for line in Ymat:
-            ax.plot(x, Ymat[i], color=colors[i]) #marker='o', markersize=1
-            i = i + 1
-            if i >= numPlots:
-                break
-        ax.grid()
-        ax.set_xlabel("Время")
-        ax.set_ylabel("Цена")
-        self.canvas.draw()
 
 # =========================
 # UI: Main Window
@@ -364,7 +191,6 @@ class MainWindow(QMainWindow):
         self.podRollText = QTextEdit()
         self.worker = AuctionWorker(self.db, self.pod_roll_db, self.super_db, CACHE_FILE)
 
-        self.analyser = RivenAnalyser(self.db, Analyser())
         #grollIDs = self.grollDB.get_all_ids()
         self.seen_ids = set()
         #for id in grollIDs:
